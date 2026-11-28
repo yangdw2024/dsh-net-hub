@@ -1,0 +1,75 @@
+{
+  "name": "dsh-net-hub",
+  "version": "2.0.0",
+  "description": "Cross-platform zero-dependency network X-Ray, live port radar, multi-line local port sharing (built-in reverse proxy with Bearer token & QR, Cloudflare Quick Tunnel, Caddy v2, SSH), AI endpoint TTFT benchmark, dev-tool proxy sync (Git/npm/pnpm/pip), plus auto-discovered Mihomo/Clash live cockpit & Tailscale controls for DeepSeek Harness.",
+  "license": "MIT",
+  "author": "yangdw2024",
+  "type": "module",
+  "main": "./index.js",
+  "icon": "icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src/**/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/net-hub.test.js"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis-plugin",
+    "network",
+    "proxy",
+    "mihomo",
+    "clash",
+    "tailscale",
+    "caddy",
+    "cloudflared",
+    "reverse-proxy",
+    "ai-gateway"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yangdw2024/dsh-net-hub.git"
+  },
+  "homepage": "https://github.com/yangdw2024/dsh-net-hub#readme",
+  "bugs": {
+    "url": "https://github.com/yangdw2024/dsh-net-hub/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "dsh": ">=0.2.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}

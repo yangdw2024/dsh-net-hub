@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "网络中枢 (Net Hub)",
+    "description": "零前置依赖的全栈网络与 AI 网关工作台（左侧边栏“网络中枢”面板 + net_hub 工具）：任意网址/API 连通性 X 光透视（多路 DNS 对比 + 直连/代理竞速 + TLS 握手）、终端 Git/npm 代理一键对齐、本机端口雷达与内置零依赖反向代理共享器（支持 LLM 流式透传、Token 鉴权与实时请求流水）、AI 端点测速实验室；检测到本机安装 Clash/Mihomo、Tailscale、Caddy、v2rayN、LoomGate、Antigravity 或 CC Switch 时自动解锁实时驾驶舱与联动控制。所有输出严格脱敏，停用插件时自动清理全部托管进程与路由。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

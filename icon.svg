@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <mask id="nh-center-cutout">
+      <rect width="36" height="36" fill="#ffffff"/>
+      <circle cx="18" cy="18" r="4.2" fill="#000000"/>
+    </mask>
+  </defs>
+  <g mask="url(#nh-center-cutout)" stroke="#64748b" stroke-width="2" stroke-linecap="round">
+    <path d="M18 9.5V14"/>
+    <path d="M18 22V26.5"/>
+    <path d="M10.4 13.6L14.5 16"/>
+    <path d="M25.6 13.6L21.5 16"/>
+    <path d="M10.4 22.4L14.5 20"/>
+    <path d="M25.6 22.4L21.5 20"/>
+  </g>
+  <circle cx="18" cy="18" r="4.4" stroke="#2563eb" stroke-width="2.2"/>
+  <circle cx="18" cy="7.5" r="2.3" fill="#0ea5e9"/>
+  <circle cx="27.2" cy="12.7" r="2.3" fill="#2563eb"/>
+  <circle cx="27.2" cy="23.3" r="2.3" fill="#10b981"/>
+  <circle cx="18" cy="28.5" r="2.3" fill="#0ea5e9"/>
+  <circle cx="8.8" cy="23.3" r="2.3" fill="#10b981"/>
+  <circle cx="8.8" cy="12.7" r="2.3" fill="#2563eb"/>
+</svg>

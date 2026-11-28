@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-net-hub
+      name: 'dsh-net-hub'
+      config: {}
