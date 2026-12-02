@@ -239,11 +239,37 @@ test('killListeningProcess refuses system PIDs, protected processes, and current
   assert.equal(r3.ok, false);
 });
 
-test('CloudflaredTunnelManager discovers DSH-managed ~/.dsh/cloudflared binary on this machine', async () => {
+test('CloudflaredTunnelManager discovers DSH-managed ~/.dsh/cloudflared binary when present', async () => {
   const mgr = new CloudflaredTunnelManager(() => ({ cloudflaredBinary: '' }));
   const status = await mgr.getStatus();
-  assert.equal(status.installed, true, 'Should detect ~/.dsh/cloudflared binary automatically');
-  assert.ok(status.binary && status.binary.toLowerCase().includes('cloudflared'));
+  assert.equal(typeof status.installed, 'boolean');
+  if (status.installed) {
+    assert.ok(status.binary && status.binary.toLowerCase().includes('cloudflared'));
+  }
+});
+
+test('BuiltinShareProxyManager enforces secure defaults (127.0.0.1 bind + requireToken=true)', async () => {
+  const backend = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const backendPort = backend.address().port;
+
+  const shares = new BuiltinShareProxyManager();
+  try {
+    const created = await shares.create({ targetPort: backendPort });
+    assert.equal(created.ok, true);
+    assert.equal(created.share.listenHost, '127.0.0.1');
+    assert.equal(created.share.requireToken, true);
+    assert.ok(created.accessToken?.startsWith('nh_'));
+
+    const unauth = await fetch(`http://127.0.0.1:${created.share.listenPort}/`);
+    assert.equal(unauth.status, 401);
+  } finally {
+    shares.dispose();
+    await new Promise((resolve) => backend.close(resolve));
+  }
 });
 
 test('benchmarkAiEndpoint measures streaming SSE TTFT and tok/s accurately', async () => {

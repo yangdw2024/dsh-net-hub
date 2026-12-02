@@ -174,8 +174,9 @@ function createNetHubTool(service) {
         autoSelectFastest: { type: 'boolean', description: 'For mihomo batch_test: automatically switch group to fastest node.' },
         targetPort: { type: 'integer', description: 'Local target port for share_create or tunnel_start.' },
         listenPort: { type: 'integer', description: 'Optional listen port (0 = auto) for share_create.' },
+        listenHost: { type: 'string', description: 'Listen bind host for share_create (default "127.0.0.1"; set "0.0.0.0" only when LAN exposure is explicitly intended).' },
         label: { type: 'string', description: 'Display label for share_create or tunnel_start.' },
-        requireToken: { type: 'boolean', description: 'Protect share proxy with Bearer token.' },
+        requireToken: { type: 'boolean', description: 'Protect share proxy with Bearer token (default true).' },
         shareId: { type: 'string', description: 'Share id for share_stop, share_test, or tunnel_start.' },
         tunnelId: { type: 'string', description: 'Tunnel id for tunnel_stop.' },
         protectWithToken: { type: 'boolean', description: 'Front public tunnel with token-protected built-in proxy (default true).' },
@@ -254,6 +255,7 @@ function createNetHubTool(service) {
           result = await service.createShare({
             targetPort: args.targetPort,
             listenPort: args.listenPort,
+            listenHost: args.listenHost,
             label: args.label,
             requireToken: args.requireToken,
           });
