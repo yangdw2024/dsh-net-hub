@@ -216,6 +216,30 @@ test('BuiltinShareProxyManager forwards requests, enforces Bearer token, and rec
   }
 });
 
+test('BuiltinShareProxyManager enforces secure defaults (127.0.0.1 bind + requireToken=true)', async () => {
+  const backend = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const backendPort = backend.address().port;
+
+  const shares = new BuiltinShareProxyManager();
+  try {
+    const created = await shares.create({ targetPort: backendPort });
+    assert.equal(created.ok, true);
+    assert.equal(created.share.listenHost, '127.0.0.1');
+    assert.equal(created.share.requireToken, true);
+    assert.ok(created.accessToken?.startsWith('nh_'));
+
+    const unauth = await fetch(`http://127.0.0.1:${created.share.listenPort}/`);
+    assert.equal(unauth.status, 401);
+  } finally {
+    shares.dispose();
+    await new Promise((resolve) => backend.close(resolve));
+  }
+});
+
 test('benchmarkAiEndpoint measures streaming SSE TTFT and tok/s accurately', async () => {
   const mockAi = http.createServer((req, res) => {
     assert.equal(req.url, '/v1/chat/completions');

@@ -42,9 +42,9 @@ export class BuiltinShareProxyManager {
     targetPort,
     targetHost = '127.0.0.1',
     listenPort = 0,
-    listenHost = '0.0.0.0',
+    listenHost = '127.0.0.1',
     label = '',
-    requireToken = false,
+    requireToken = true,
     lanIp = null,
     tailscaleIp = null,
   } = {}) {
