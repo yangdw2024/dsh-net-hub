@@ -82,10 +82,14 @@ export function createNetHubRoutes(ctx, service) {
     // Core universal routes (zero external dependencies)
     { kind: 'exact', path: '/api/dsh-net-hub/xray', auth: 'anonymous', handler: wrap('POST', (b) => service.xray(b)) },
     { kind: 'exact', path: '/api/dsh-net-hub/ports', auth: 'anonymous', handler: wrap('GET', (_b, q) => service.scanPorts({ includeSystem: q.all === 'true' })) },
+    { kind: 'exact', path: '/api/dsh-net-hub/ports/kill', auth: 'anonymous', handler: wrap('POST', (b) => service.killPortProcess({ pid: b.pid, processName: b.processName })) },
     { kind: 'exact', path: '/api/dsh-net-hub/lines', auth: 'anonymous', handler: wrap('GET', () => service.getLinesStatus()) },
     { kind: 'exact', path: '/api/dsh-net-hub/share/create', auth: 'anonymous', handler: wrap('POST', (b) => service.createShare(b)) },
     { kind: 'exact', path: '/api/dsh-net-hub/share/stop', auth: 'anonymous', handler: wrap('POST', (b) => service.stopShare(b.id)) },
     { kind: 'exact', path: '/api/dsh-net-hub/share/test', auth: 'anonymous', handler: wrap('POST', (b) => service.testShare(b.id, b.path || '/')) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/inspect', auth: 'anonymous', handler: wrap('GET', (_b, q) => service.getShareRequestDetail(q.shareId, q.reqId)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/clear-logs', auth: 'anonymous', handler: wrap('POST', (b) => service.clearShareLogs(b.id)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/replay', auth: 'anonymous', handler: wrap('POST', (b) => service.replayShareRequest(b.shareId, b.reqId)) },
     { kind: 'exact', path: '/api/dsh-net-hub/tunnel/start', auth: 'anonymous', handler: wrap('POST', (b) => service.startTunnel(b)) },
     { kind: 'exact', path: '/api/dsh-net-hub/tunnel/stop', auth: 'anonymous', handler: wrap('POST', (b) => service.stopTunnel(b.id)) },
     { kind: 'exact', path: '/api/dsh-net-hub/ai/probe', auth: 'anonymous', handler: wrap('POST', (b) => service.probeAi(b)) },
@@ -122,9 +126,12 @@ function createNetHubTool(service) {
             'settings_update',
             'xray',
             'ports',
+            'kill_port',
             'share_create',
             'share_stop',
             'share_test',
+            'share_inspect',
+            'share_replay',
             'tunnel_start',
             'tunnel_stop',
             'ai_probe',
@@ -161,6 +168,10 @@ function createNetHubTool(service) {
         target: { type: 'string', description: 'URL or host:port for xray.' },
         proxyPort: { type: 'integer', description: 'Optional local proxy port override for xray.' },
         includeSystem: { type: 'boolean', description: 'Include OS system ports in ports scan.' },
+        pid: { type: 'integer', description: 'Process ID for kill_port.' },
+        processName: { type: 'string', description: 'Process name for kill_port safety check.' },
+        reqId: { type: 'string', description: 'Captured request ID for share_inspect or share_replay.' },
+        autoSelectFastest: { type: 'boolean', description: 'For mihomo batch_test: automatically switch group to fastest node.' },
         targetPort: { type: 'integer', description: 'Local target port for share_create or tunnel_start.' },
         listenPort: { type: 'integer', description: 'Optional listen port (0 = auto) for share_create.' },
         label: { type: 'string', description: 'Display label for share_create or tunnel_start.' },
@@ -178,7 +189,7 @@ function createNetHubTool(service) {
         connectionFilter: { type: 'string', description: 'Filter substring for mihomo_live connections.' },
         mihomoOp: {
           type: 'string',
-          enum: ['set_mode', 'select_proxy', 'test_delay', 'close_connection', 'add_direct_rule'],
+          enum: ['set_mode', 'select_proxy', 'test_delay', 'batch_test', 'close_connection', 'add_direct_rule'],
           description: 'Operation for mihomo_control.',
         },
         mode: { type: 'string', enum: ['rule', 'global', 'direct'] },
@@ -236,6 +247,9 @@ function createNetHubTool(service) {
         case 'ports':
           result = await service.scanPorts({ includeSystem: args.includeSystem });
           break;
+        case 'kill_port':
+          result = await service.killPortProcess({ pid: args.pid, processName: args.processName });
+          break;
         case 'share_create':
           result = await service.createShare({
             targetPort: args.targetPort,
@@ -249,6 +263,12 @@ function createNetHubTool(service) {
           break;
         case 'share_test':
           result = await service.testShare(args.shareId, args.testPath || '/');
+          break;
+        case 'share_inspect':
+          result = await service.getShareRequestDetail(args.shareId, args.reqId);
+          break;
+        case 'share_replay':
+          result = await service.replayShareRequest(args.shareId, args.reqId);
           break;
         case 'tunnel_start':
           result = await service.startTunnel({
@@ -290,6 +310,7 @@ function createNetHubTool(service) {
             node: args.node,
             proxyName: args.proxyName,
             connectionId: args.connectionId,
+            autoSelectFastest: args.autoSelectFastest,
             ruleType: args.ruleType,
             value: args.value,
             campusDns: args.campusDns,

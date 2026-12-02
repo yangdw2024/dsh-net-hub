@@ -12,7 +12,7 @@ import {
 import { applyDevProxySync, getDevProxyStatus } from './adapters/dev-proxy-sync.js';
 import { inspectHostNetworkFacts, runNetworkDoctor } from './adapters/doctor.js';
 import { MihomoLiveClient } from './adapters/mihomo-live.js';
-import { scanListeningPorts } from './adapters/port-radar.js';
+import { killListeningProcess, scanListeningPorts } from './adapters/port-radar.js';
 import { getTailscaleStatus } from './adapters/tailscale.js';
 import { getV2rayNStatus } from './adapters/v2rayn.js';
 import { runXRayProbe } from './adapters/xray.js';
@@ -238,6 +238,26 @@ export class NetHubService {
     return redactDeep(res);
   }
 
+  async getShareRequestDetail(shareId, reqId) {
+    const res = this.lines.builtin.getRequestDetail(shareId, reqId);
+    return redactDeep(res);
+  }
+
+  async clearShareLogs(shareId) {
+    const res = this.lines.builtin.clearLogs(shareId);
+    return redactDeep(res);
+  }
+
+  async replayShareRequest(shareId, reqId) {
+    const res = await this.lines.builtin.replayRequest(shareId, reqId);
+    return redactDeep(res);
+  }
+
+  async killPortProcess({ pid, processName = '' } = {}) {
+    const res = await killListeningProcess({ pid, processName });
+    return redactDeep(res);
+  }
+
   async startTunnel(opts = {}) {
     await this.loadConfig();
     let targetPort = opts.targetPort ? Number(opts.targetPort) : 0;
@@ -333,6 +353,14 @@ export class NetHubService {
     }
     if (op === 'close_connection') {
       return redactDeep(await this.mihomo.closeConnection(cfg.clashConfigDir, opts.connectionId));
+    }
+    if (op === 'batch_test') {
+      return redactDeep(
+        await this.mihomo.batchTestGroup(cfg.clashConfigDir, opts.group, {
+          autoSelectFastest: Boolean(opts.autoSelectFastest),
+          testUrl: opts.testUrl,
+        })
+      );
     }
     if (op === 'add_direct_rule') {
       return this._serializeWrite(async () =>

@@ -15,6 +15,7 @@ import {
   CloudflaredTunnelManager,
   extractQuickTunnelUrl,
 } from '../src/lines/cloudflared.js';
+import { killListeningProcess } from '../src/adapters/port-radar.js';
 import {
   parseLinuxResolvConf,
   parseLsofListenOutput,
@@ -208,12 +209,41 @@ test('BuiltinShareProxyManager forwards requests, enforces Bearer token, and rec
     assert.equal(testRes.ok, true);
     assert.equal(testRes.status, 200);
 
+    // Inspect captured request detail (headers/body redacted) + Replay
+    const listed = shares.list();
+    const okLog = listed[0].recentLogs.find((l) => l.status === 200);
+    assert.ok(okLog && okLog.reqId);
+    const detailRes = shares.getRequestDetail(created.share.id, okLog.reqId);
+    assert.equal(detailRes.ok, true);
+    assert.equal(detailRes.detail.reqHeaders.authorization, '<REDACTED>');
+    assert.ok(detailRes.detail.resBodyPreview.includes('/v1/models') || detailRes.detail.resBodyPreview.includes('/v1/ping'));
+
+    const replayRes = await shares.replayRequest(created.share.id, okLog.reqId);
+    assert.equal(replayRes.ok, true);
+    assert.equal(replayRes.status, 200);
+
     const stopRes = await shares.stop(created.share.id);
     assert.equal(stopRes.ok, true);
   } finally {
     shares.dispose();
     await new Promise((resolve) => backend.close(resolve));
   }
+});
+
+test('killListeningProcess refuses system PIDs, protected processes, and current host PID', async () => {
+  const r1 = await killListeningProcess({ pid: 4, processName: 'System' });
+  assert.equal(r1.ok, false);
+  const r2 = await killListeningProcess({ pid: process.pid, processName: 'node' });
+  assert.equal(r2.ok, false);
+  const r3 = await killListeningProcess({ pid: 99999, processName: 'DeepSeek Harness' });
+  assert.equal(r3.ok, false);
+});
+
+test('CloudflaredTunnelManager discovers DSH-managed ~/.dsh/cloudflared binary on this machine', async () => {
+  const mgr = new CloudflaredTunnelManager(() => ({ cloudflaredBinary: '' }));
+  const status = await mgr.getStatus();
+  assert.equal(status.installed, true, 'Should detect ~/.dsh/cloudflared binary automatically');
+  assert.ok(status.binary && status.binary.toLowerCase().includes('cloudflared'));
 });
 
 test('benchmarkAiEndpoint measures streaming SSE TTFT and tok/s accurately', async () => {

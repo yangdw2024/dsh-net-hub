@@ -287,4 +287,57 @@ export class MihomoLiveClient {
     const r = await this._request(ep, 'DELETE', targetPath);
     return { ok: r.ok, closed: connId, status: r.status, error: r.ok ? null : r.text || r.error };
   }
+
+  async batchTestGroup(
+    clashDir,
+    group,
+    { autoSelectFastest = false, testUrl = 'https://www.gstatic.com/generate_204', timeout = 3000 } = {}
+  ) {
+    if (!group) return { ok: false, error: 'group is required' };
+    const ep = await this._discover(clashDir);
+    if (!ep) return { ok: false, error: 'Mihomo live controller not available' };
+
+    const proxyRes = await this._request(ep, 'GET', '/proxies');
+    if (!proxyRes.ok) return { ok: false, error: proxyRes.error || 'Failed to read proxies' };
+    const groupObj = proxyRes.json?.proxies?.[group];
+    if (!groupObj || !Array.isArray(groupObj.all)) {
+      return { ok: false, error: `Proxy group not found: ${group}` };
+    }
+
+    const candidates = groupObj.all.filter((n) => n !== 'DIRECT' && n !== 'REJECT').slice(0, 60);
+    const delays = {};
+    const concurrency = 8;
+    for (let i = 0; i < candidates.length; i += concurrency) {
+      const batch = candidates.slice(i, i + concurrency);
+      const results = await Promise.all(
+        batch.map(async (nodeName) => {
+          const qs = `?url=${encodeURIComponent(testUrl)}&timeout=${Number(timeout)}`;
+          const r = await this._request(ep, 'GET', `/proxies/${encodeURIComponent(nodeName)}/delay${qs}`, null, timeout + 1200);
+          return { nodeName, delay: r.ok && typeof r.json?.delay === 'number' ? r.json.delay : null };
+        })
+      );
+      for (const item of results) delays[item.nodeName] = item.delay;
+    }
+
+    const reachable = Object.entries(delays)
+      .filter(([, d]) => typeof d === 'number' && d > 0)
+      .sort((a, b) => a[1] - b[1]);
+
+    const fastest = reachable.length > 0 ? { node: reachable[0][0], delay: reachable[0][1] } : null;
+    let switched = false;
+    if (autoSelectFastest && fastest) {
+      const sel = await this.selectProxy(clashDir, group, fastest.node);
+      switched = Boolean(sel.ok);
+    }
+
+    return {
+      ok: true,
+      group,
+      testedCount: candidates.length,
+      reachableCount: reachable.length,
+      delays,
+      fastest,
+      switched,
+    };
+  }
 }

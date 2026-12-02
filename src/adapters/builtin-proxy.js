@@ -1,6 +1,50 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { redactString } from '../redact.js';
+import { redactDeep, redactString } from '../redact.js';
+
+const MAX_CAPTURE_BYTES = 16 * 1024;
+const MAX_RING_ENTRIES = 80;
+
+function isTextLikeContentType(ct) {
+  const s = String(ct || '').toLowerCase();
+  if (!s) return true;
+  return (
+    s.includes('json') ||
+    s.includes('text/') ||
+    s.includes('event-stream') ||
+    s.includes('xml') ||
+    s.includes('javascript') ||
+    s.includes('x-www-form-urlencoded')
+  );
+}
+
+function sanitizeHeaders(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (/^(authorization|cookie|set-cookie|x-api-key|api-key|proxy-authorization)$/i.test(k)) {
+      out[k] = '<REDACTED>';
+    } else {
+      out[k] = Array.isArray(v) ? v.map((x) => redactString(String(x))) : redactString(String(v));
+    }
+  }
+  return out;
+}
+
+function captureBodyPreview(chunks, totalBytes, contentType) {
+  if (!chunks.length) return '';
+  if (!isTextLikeContentType(contentType)) {
+    return `<binary ${totalBytes} bytes (${contentType || 'unknown'})>`;
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  let safe = redactString(raw);
+  try {
+    const parsed = JSON.parse(raw);
+    safe = JSON.stringify(redactDeep(parsed), null, 2);
+  } catch {
+    // Keep redacted plain text / SSE text
+  }
+  return totalBytes > MAX_CAPTURE_BYTES ? `${safe}\n... [truncated, ${totalBytes} bytes total]` : safe;
+}
 
 export class BuiltinShareProxyManager {
   constructor() {
@@ -15,6 +59,24 @@ export class BuiltinShareProxyManager {
     return items;
   }
 
+  _serializeSummaryLog(entry) {
+    return {
+      reqId: entry.reqId,
+      at: entry.at,
+      clientIp: entry.clientIp,
+      method: entry.method,
+      path: entry.path,
+      status: entry.status,
+      ttftMs: entry.ttftMs,
+      latencyMs: entry.latencyMs,
+      reqBytes: entry.reqBytes,
+      resBytes: entry.resBytes,
+      contentType: entry.contentType,
+      isStream: entry.isStream,
+      error: entry.error || null,
+    };
+  }
+
   _serialize(s, { lanIp = null, tailscaleIp = null } = {}) {
     return {
       id: s.id,
@@ -24,18 +86,92 @@ export class BuiltinShareProxyManager {
       targetHost: s.targetHost,
       targetPort: s.targetPort,
       requireToken: s.requireToken,
-      // Only return a masked token hint in overview; full token returned once on create
       tokenHint: s.token ? `${s.token.slice(0, 6)}...${s.token.slice(-4)}` : null,
       createdAt: s.createdAt,
       requestCount: s.requestCount,
       errorCount: s.errorCount,
+      totalBytesIn: s.totalBytesIn,
+      totalBytesOut: s.totalBytesOut,
       urls: {
         local: `http://127.0.0.1:${s.listenPort}`,
         lan: lanIp ? `http://${lanIp}:${s.listenPort}` : null,
         tailscale: tailscaleIp ? `http://${tailscaleIp}:${s.listenPort}` : null,
       },
-      recentLogs: s.logs.slice(-25),
+      recentLogs: s.logs.slice(-40).map((e) => this._serializeSummaryLog(e)),
     };
+  }
+
+  getRequestDetail(shareId, reqId) {
+    const rec = this.shares.get(shareId);
+    if (!rec) return { ok: false, error: `Share not found: ${shareId}` };
+    const entry = rec.logs.find((e) => e.reqId === reqId);
+    if (!entry) return { ok: false, error: `Request not found: ${reqId}` };
+    return {
+      ok: true,
+      shareId,
+      detail: {
+        ...this._serializeSummaryLog(entry),
+        rawUrl: entry.rawUrl,
+        reqHeaders: entry.reqHeaders,
+        resHeaders: entry.resHeaders,
+        reqBodyPreview: entry.reqBodyPreview,
+        resBodyPreview: entry.resBodyPreview,
+      },
+    };
+  }
+
+  clearLogs(shareId) {
+    const rec = this.shares.get(shareId);
+    if (!rec) return { ok: false, error: `Share not found: ${shareId}` };
+    rec.logs = [];
+    return { ok: true, shareId };
+  }
+
+  async replayRequest(shareId, reqId) {
+    const rec = this.shares.get(shareId);
+    if (!rec) return { ok: false, error: `Share not found: ${shareId}` };
+    const entry = rec.logs.find((e) => e.reqId === reqId);
+    if (!entry) return { ok: false, error: `Request not found: ${reqId}` };
+
+    const started = Date.now();
+    const headers = {};
+    for (const [k, v] of Object.entries(entry.replayHeaders || {})) {
+      if (!/^(host|content-length|connection|transfer-encoding)$/i.test(k)) {
+        headers[k] = v;
+      }
+    }
+    if (rec.requireToken && rec.token) {
+      headers.Authorization = `Bearer ${rec.token}`;
+    }
+
+    try {
+      const init = {
+        method: entry.method,
+        headers,
+        signal: AbortSignal.timeout(10000),
+      };
+      if (!['GET', 'HEAD'].includes(entry.method) && entry.replayBody && entry.replayBody.length > 0) {
+        init.body = entry.replayBody;
+      }
+      const resp = await fetch(`http://127.0.0.1:${rec.listenPort}${entry.rawUrl}`, init);
+      const text = await resp.text();
+      return {
+        ok: true,
+        shareId,
+        replayedReqId: reqId,
+        status: resp.status,
+        latencyMs: Date.now() - started,
+        preview: redactString(text.slice(0, 300)),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        shareId,
+        replayedReqId: reqId,
+        error: err instanceof Error ? err.message : String(err),
+        latencyMs: Date.now() - started,
+      };
+    }
   }
 
   async create({
@@ -72,29 +208,31 @@ export class BuiltinShareProxyManager {
       createdAt: new Date().toISOString(),
       requestCount: 0,
       errorCount: 0,
+      totalBytesIn: 0,
+      totalBytesOut: 0,
       logs: [],
       server: null,
     };
 
     const pushLog = (entry) => {
       record.logs.push(entry);
-      if (record.logs.length > 50) record.logs.shift();
+      if (record.logs.length > MAX_RING_ENTRIES) record.logs.shift();
     };
 
     const server = http.createServer((clientReq, clientRes) => {
       const started = Date.now();
+      const reqId = `req-${crypto.randomBytes(4).toString('hex')}`;
       const clientIp = (clientReq.socket?.remoteAddress || '').replace(/^::ffff:/, '');
       const method = clientReq.method || 'GET';
       const rawUrl = clientReq.url || '/';
+      const cleanPath = redactString(rawUrl.split('?')[0]);
 
-      // Built-in health endpoint on share proxy
       if (rawUrl === '/__net_hub_health') {
         clientRes.writeHead(200, { 'content-type': 'application/json' });
         clientRes.end(JSON.stringify({ ok: true, id: record.id, target: `${targetHost}:${tPort}` }));
         return;
       }
 
-      // Optional access token verification
       if (record.requireToken && record.token) {
         const auth = String(clientReq.headers.authorization || '');
         const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
@@ -104,12 +242,23 @@ export class BuiltinShareProxyManager {
           record.requestCount += 1;
           record.errorCount += 1;
           pushLog({
+            reqId,
             at: new Date().toISOString(),
             clientIp,
             method,
-            path: redactString(parsedUrl.pathname),
+            path: cleanPath,
+            rawUrl: redactString(rawUrl),
             status: 401,
+            ttftMs: Date.now() - started,
             latencyMs: Date.now() - started,
+            reqBytes: 0,
+            resBytes: 0,
+            contentType: 'application/json',
+            isStream: false,
+            reqHeaders: sanitizeHeaders(clientReq.headers),
+            resHeaders: { 'content-type': 'application/json' },
+            reqBodyPreview: '',
+            resBodyPreview: '{"ok":false,"error":"Unauthorized"}',
             error: 'unauthorized (token mismatch)',
           });
           clientRes.writeHead(401, { 'content-type': 'application/json' });
@@ -118,9 +267,21 @@ export class BuiltinShareProxyManager {
         }
       }
 
+      // Capture bounded request body chunks without delaying stream forwarding
+      const reqChunks = [];
+      let reqCaptured = 0;
+      let reqBytes = 0;
+      clientReq.on('data', (chunk) => {
+        reqBytes += chunk.length;
+        if (reqCaptured < MAX_CAPTURE_BYTES) {
+          const slice = chunk.subarray(0, MAX_CAPTURE_BYTES - reqCaptured);
+          reqChunks.push(slice);
+          reqCaptured += slice.length;
+        }
+      });
+
       const fwdHeaders = { ...clientReq.headers };
       fwdHeaders.host = `${targetHost}:${tPort}`;
-      // Strip share-proxy token only if user didn't pass an upstream API key
       if (record.requireToken && fwdHeaders.authorization === `Bearer ${record.token}`) {
         delete fwdHeaders.authorization;
       }
@@ -135,38 +296,79 @@ export class BuiltinShareProxyManager {
         },
         (proxyRes) => {
           const status = proxyRes.statusCode || 502;
-          let bytes = 0;
+          const resCt = String(proxyRes.headers['content-type'] || '');
+          const isStream = resCt.toLowerCase().includes('event-stream');
+          let ttftMs = null;
+          let resBytes = 0;
+          const resChunks = [];
+          let resCaptured = 0;
+
           clientRes.writeHead(status, proxyRes.headers);
           proxyRes.on('data', (chunk) => {
-            bytes += chunk.length;
+            if (ttftMs === null) ttftMs = Date.now() - started;
+            resBytes += chunk.length;
+            if (resCaptured < MAX_CAPTURE_BYTES) {
+              const slice = chunk.subarray(0, MAX_CAPTURE_BYTES - resCaptured);
+              resChunks.push(slice);
+              resCaptured += slice.length;
+            }
           });
           proxyRes.pipe(clientRes);
           proxyRes.once('end', () => {
+            const totalMs = Date.now() - started;
             record.requestCount += 1;
+            record.totalBytesIn += reqBytes;
+            record.totalBytesOut += resBytes;
             if (status >= 400) record.errorCount += 1;
             pushLog({
+              reqId,
               at: new Date().toISOString(),
               clientIp,
               method,
-              path: redactString(rawUrl.split('?')[0]),
+              path: cleanPath,
+              rawUrl: redactString(rawUrl),
               status,
-              latencyMs: Date.now() - started,
-              bytes,
+              ttftMs: ttftMs ?? totalMs,
+              latencyMs: totalMs,
+              reqBytes,
+              resBytes,
+              contentType: resCt.split(';')[0] || '',
+              isStream,
+              reqHeaders: sanitizeHeaders(clientReq.headers),
+              resHeaders: sanitizeHeaders(proxyRes.headers),
+              reqBodyPreview: captureBodyPreview(reqChunks, reqBytes, clientReq.headers['content-type']),
+              resBodyPreview: captureBodyPreview(resChunks, resBytes, resCt),
+              // Keep bounded raw replay buffer in memory only (never serialized out)
+              replayHeaders: { ...fwdHeaders },
+              replayBody: reqBytes <= MAX_CAPTURE_BYTES ? Buffer.concat(reqChunks) : null,
+              error: null,
             });
           });
         }
       );
 
       proxyReq.on('error', (err) => {
+        const totalMs = Date.now() - started;
         record.requestCount += 1;
         record.errorCount += 1;
         pushLog({
+          reqId,
           at: new Date().toISOString(),
           clientIp,
           method,
-          path: redactString(rawUrl.split('?')[0]),
+          path: cleanPath,
+          rawUrl: redactString(rawUrl),
           status: 502,
-          latencyMs: Date.now() - started,
+          ttftMs: totalMs,
+          latencyMs: totalMs,
+          reqBytes,
+          resBytes: 0,
+          contentType: 'application/json',
+          isStream: false,
+          reqHeaders: sanitizeHeaders(clientReq.headers),
+          resHeaders: {},
+          reqBodyPreview: captureBodyPreview(reqChunks, reqBytes, clientReq.headers['content-type']),
+          resBodyPreview: '',
           error: err.code || err.message,
         });
         if (!clientRes.headersSent) {
@@ -177,7 +379,7 @@ export class BuiltinShareProxyManager {
         }
       });
 
-      // Propagate client disconnect immediately (abort upstream to avoid wasted LLM tokens!)
+      // Propagate client disconnect immediately (abort upstream to prevent wasted LLM tokens)
       clientRes.on('close', () => {
         if (!clientRes.writableEnded) {
           proxyReq.destroy();
@@ -207,7 +409,6 @@ export class BuiltinShareProxyManager {
     return {
       ok: true,
       share: this._serialize(record, { lanIp, tailscaleIp }),
-      // Returned once at creation time so the user can copy it if requireToken=true
       accessToken: token,
     };
   }

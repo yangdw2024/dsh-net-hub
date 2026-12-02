@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { findExecutable, getPlatformKind } from '../platform.js';
-import { runExecFile } from '../utils.js';
+import { fileExists, runExecFile } from '../utils.js';
 
 export const QUICK_TUNNEL_URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i;
 
@@ -24,14 +26,46 @@ export class CloudflaredTunnelManager {
     this.tunnels = new Map();
   }
 
+  async _scanDshCloudflaredDir() {
+    const exeName = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
+    const baseDir = path.join(os.homedir(), '.dsh', 'cloudflared');
+    if (!(await fileExists(baseDir))) return [];
+    const found = [];
+    try {
+      const entries = await readdir(baseDir, { withFileTypes: true });
+      // Sort descending so newest version (e.g. 2026.11.0) is picked first
+      const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse();
+      for (const ver of dirs) {
+        const verDir = path.join(baseDir, ver);
+        const direct = path.join(verDir, exeName);
+        if (await fileExists(direct)) found.push(direct);
+        const subEntries = await readdir(verDir, { withFileTypes: true }).catch(() => []);
+        for (const sub of subEntries) {
+          if (!sub.isDirectory()) continue;
+          const nested = path.join(verDir, sub.name, exeName);
+          if (await fileExists(nested)) found.push(nested);
+        }
+      }
+      const rootDirect = path.join(baseDir, exeName);
+      if (await fileExists(rootDirect)) found.push(rootDirect);
+    } catch {
+      // Ignore scan errors
+    }
+    return found;
+  }
+
   async resolveBinary() {
     const cfg = this.getConfig() || {};
     const extras = [];
     if (cfg.cloudflaredBinary) extras.push(cfg.cloudflaredBinary);
+    const dshFound = await this._scanDshCloudflaredDir();
+    extras.push(...dshFound);
+
     if (process.platform === 'win32') {
       extras.push(
         'C:\\Program Files\\cloudflared\\cloudflared.exe',
-        'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe'
+        'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe',
+        path.join(os.homedir(), '.local', 'bin', 'cloudflared.exe')
       );
       if (process.env.DSH_PROFILE_DIR) {
         extras.push(path.join(process.env.DSH_PROFILE_DIR, 'node_modules', 'cloudflared', 'bin', 'cloudflared.exe'));
@@ -39,7 +73,7 @@ export class CloudflaredTunnelManager {
     } else if (process.platform === 'darwin') {
       extras.push('/opt/homebrew/bin/cloudflared', '/usr/local/bin/cloudflared');
     } else {
-      extras.push('/usr/local/bin/cloudflared', '/usr/bin/cloudflared');
+      extras.push('/usr/local/bin/cloudflared', '/usr/bin/cloudflared', path.join(os.homedir(), '.local', 'bin', 'cloudflared'));
     }
     return findExecutable(process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared', extras);
   }

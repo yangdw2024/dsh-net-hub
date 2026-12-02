@@ -1,4 +1,5 @@
 import { listRawListeningSockets } from '../platform.js';
+import { runExecFile } from '../utils.js';
 
 const KNOWN_SERVICES = {
   11434: { tag: 'Ollama', category: 'ai' },
@@ -105,4 +106,49 @@ export async function scanListeningPorts({ includeSystem = false } = {}) {
     total: ports.length,
     ports: ports.slice(0, 60),
   };
+}
+
+const PROTECTED_PROCESSES = new Set([
+  'system',
+  'svchost',
+  'lsass',
+  'csrss',
+  'wininit',
+  'services',
+  'smss',
+  'explorer',
+  'dwm',
+  'deepseek harness',
+  'systemd',
+  'launchd',
+  'init',
+]);
+
+export async function killListeningProcess({ pid, processName = '' } = {}) {
+  const targetPid = Number(pid);
+  if (!Number.isInteger(targetPid) || targetPid <= 4) {
+    return { ok: false, error: 'Refused: invalid or system PID' };
+  }
+  if (targetPid === process.pid || targetPid === process.ppid) {
+    return { ok: false, error: 'Refused: cannot terminate current DSH host process' };
+  }
+  if (PROTECTED_PROCESSES.has(String(processName || '').toLowerCase())) {
+    return { ok: false, error: `Refused: '${processName}' is a protected system/host process` };
+  }
+
+  if (process.platform === 'win32') {
+    const r = await runExecFile('taskkill', ['/PID', String(targetPid), '/F'], { timeout: 4000 });
+    return {
+      ok: r.ok,
+      pid: targetPid,
+      stdout: r.stdout.trim(),
+      error: r.ok ? null : r.stderr.trim() || `taskkill exited with ${r.code}`,
+    };
+  }
+  try {
+    process.kill(targetPid, 'SIGTERM');
+    return { ok: true, pid: targetPid, signal: 'SIGTERM' };
+  } catch (err) {
+    return { ok: false, pid: targetPid, error: err instanceof Error ? err.message : String(err) };
+  }
 }

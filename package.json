@@ -1,7 +1,7 @@
 {
   "name": "dsh-net-hub",
-  "version": "2.0.0",
-  "description": "Cross-platform zero-dependency network X-Ray, live port radar, multi-line local port sharing (built-in reverse proxy with Bearer token & QR, Cloudflare Quick Tunnel, Caddy v2, SSH), AI endpoint TTFT benchmark, dev-tool proxy sync (Git/npm/pnpm/pip), plus auto-discovered Mihomo/Clash live cockpit & Tailscale controls for DeepSeek Harness.",
+  "version": "3.0.0",
+  "description": "Cross-platform Port Radar (with safe Kill PID), Multi-Line Port Sharer & HTTP/AI Traffic Inspector (headers/body preview, SSE TTFT, Replay, offline QR, Cloudflare Quick Tunnel), Live Mihomo Traffic Cockpit (SVG speed chart + batch fastest-node switcher), URL X-Ray & Dev Proxy Sync for DeepSeek Harness.",
   "license": "MIT",
   "author": "yangdw2024",
   "type": "module",

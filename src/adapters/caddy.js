@@ -55,8 +55,7 @@ export function generateCaddyfile({
   listenAddr = ':8088',
   adminAddr = '127.0.0.1:2019',
   routes = [
-    { prefix: '/loom/*', upstream: '127.0.0.1:8787', stripPrefix: true, label: 'LoomGate' },
-    { prefix: '/agy/*', upstream: '127.0.0.1:8045', stripPrefix: true, label: 'Antigravity Tools' },
+    { prefix: '/api/*', upstream: '127.0.0.1:3000', stripPrefix: true, label: 'Local Service' },
   ],
   enableHealth = true,
 } = {}) {
@@ -137,8 +136,8 @@ export class CaddyManager {
     if (process.platform === 'win32') {
       extras.push(
         'C:\\Program Files\\Caddy\\caddy.exe',
-        'E:\\Softwares\\caddy_windows_amd64.exe',
-        path.join(os.homedir(), 'Downloads', 'caddy_windows_amd64.exe')
+        path.join(os.homedir(), 'Downloads', 'caddy_windows_amd64.exe'),
+        path.join(os.homedir(), '.local', 'bin', 'caddy.exe')
       );
       return (
         (await findExecutable('caddy.exe', extras)) ||
@@ -188,8 +187,7 @@ export class CaddyManager {
       listenAddr: ':8088',
       adminAddr: `${admin.host}:${admin.port}`,
       routes: [
-        { prefix: '/loom/*', upstream: `127.0.0.1:${cfg.loomgatePort}`, stripPrefix: true, label: 'LoomGate' },
-        { prefix: '/agy/*', upstream: `127.0.0.1:${cfg.antigravityPort}`, stripPrefix: true, label: 'Antigravity Tools' },
+        { prefix: '/api/*', upstream: '127.0.0.1:3000', stripPrefix: true, label: 'Local Service' },
       ],
     });
 
@@ -246,8 +244,7 @@ export class CaddyManager {
             listenAddr: listenAddr || ':8088',
             adminAddr: `${admin.host}:${admin.port}`,
             routes: routes || [
-              { prefix: '/loom/*', upstream: `127.0.0.1:${cfg.loomgatePort}`, stripPrefix: true, label: 'LoomGate' },
-              { prefix: '/agy/*', upstream: `127.0.0.1:${cfg.antigravityPort}`, stripPrefix: true, label: 'Antigravity Tools' },
+              { prefix: '/api/*', upstream: '127.0.0.1:3000', stripPrefix: true, label: 'Local Service' },
             ],
             enableHealth,
           });
@@ -296,8 +293,7 @@ export class CaddyManager {
             listenAddr: ':8088',
             adminAddr: `${admin.host}:${admin.port}`,
             routes: [
-              { prefix: '/loom/*', upstream: `127.0.0.1:${cfg.loomgatePort}`, stripPrefix: true, label: 'LoomGate' },
-              { prefix: '/agy/*', upstream: `127.0.0.1:${cfg.antigravityPort}`, stripPrefix: true, label: 'Antigravity Tools' },
+              { prefix: '/api/*', upstream: '127.0.0.1:3000', stripPrefix: true, label: 'Local Service' },
             ],
           });
 
