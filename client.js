@@ -473,10 +473,19 @@ window.__ModuleLoader__.load({
       return `${(n / (1024 * 1024)).toFixed(2)} MB/s`;
     }
 
-    function getLang(ctx) {
+    function getLang(ctx, override) {
+      if (override) {
+        return String(override).toLowerCase().startsWith('en') ? 'en' : 'zh';
+      }
       try {
-        const lang = ctx?.locale?.current || ctx?.locale?.locale || navigator.language || 'zh';
-        return String(lang).toLowerCase().startsWith('en') ? 'en' : 'zh';
+        const loc = ctx?.get?.('locale') ?? ctx?.locale;
+        const active =
+          (typeof loc?.getLocale === 'function' ? loc.getLocale()?.active : undefined) ??
+          (typeof loc?.getSnapshot === 'function' ? loc.getSnapshot()?.active : undefined) ??
+          loc?.current ??
+          loc?.locale ??
+          (typeof navigator !== 'undefined' ? navigator.language : 'zh');
+        return String(active || 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh';
       } catch {
         return 'zh';
       }
@@ -759,9 +768,11 @@ body[data-ds-dark-theme] .nh-root {
       return 'fail';
     }
 
-    function createPanel(ctx) {
+    function createPanel(ctx, subscribeLocale, getActiveLocale) {
       return function NetHubPanel() {
-        const lang = getLang(ctx);
+        const [activeLocale, setActiveLocale] = useState(() => getActiveLocale());
+        useEffect(() => subscribeLocale((next) => setActiveLocale(next)), []);
+        const lang = getLang(ctx, activeLocale);
         const t = I18N[lang] || I18N.zh;
         const isZh = lang === 'zh';
 
@@ -1831,14 +1842,47 @@ body[data-ds-dark-theme] .nh-root {
     return {
       inject: ['slots'],
       apply(ctx) {
-        const Panel = createPanel(ctx);
+        let currentLocale = getLang(ctx);
+        const localeListeners = new Set();
+        const subscribeLocale = (fn) => {
+          localeListeners.add(fn);
+          return () => localeListeners.delete(fn);
+        };
+        const getActiveLocale = () => currentLocale;
+
+        if (typeof ctx?.inject === 'function') {
+          ctx.inject(['locale'], (locCtx) => {
+            const loc = locCtx?.locale;
+            if (!loc) return undefined;
+            const sync = () => {
+              const raw =
+                (typeof loc.getLocale === 'function' ? loc.getLocale()?.active : undefined) ??
+                (typeof loc.getSnapshot === 'function' ? loc.getSnapshot()?.active : undefined) ??
+                loc.current ??
+                loc.locale;
+              if (!raw) return;
+              const next = String(raw).toLowerCase().startsWith('en') ? 'en' : 'zh';
+              if (next !== currentLocale) {
+                currentLocale = next;
+                for (const fn of localeListeners) fn(next);
+              }
+            };
+            sync();
+            if (typeof loc.subscribe === 'function') {
+              return loc.subscribe(sync);
+            }
+            return undefined;
+          });
+        }
+
+        const Panel = createPanel(ctx, subscribeLocale, getActiveLocale);
         const disposeSidebar = ctx.slots.inject('sidebar.panellist', () =>
           ctx.slots.register(
             {
               name: 'sidebar.panellist',
               id: PANEL_ID,
               order: 65,
-              label: () => (I18N[getLang(ctx)] || I18N.zh).entry,
+              label: () => (I18N[currentLocale] || I18N.zh).entry,
             },
             NetHubIcon
           )

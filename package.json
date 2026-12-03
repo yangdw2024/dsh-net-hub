@@ -1,7 +1,7 @@
 {
   "name": "dsh-net-hub",
-  "version": "3.0.0",
-  "description": "Cross-platform Port Radar (with safe Kill PID), Multi-Line Port Sharer & HTTP/AI Traffic Inspector (headers/body preview, SSE TTFT, Replay, offline QR, Cloudflare Quick Tunnel), Live Mihomo Traffic Cockpit (SVG speed chart + batch fastest-node switcher), URL X-Ray & Dev Proxy Sync for DeepSeek Harness.",
+  "version": "3.0.1",
+  "description": "Cross-platform Port Radar (with safe Kill PID), Multi-Line Port Sharer & HTTP/AI Traffic Inspector (headers/body preview, SSE TTFT, Replay, offline QR, Cloudflare Quick Tunnel), Live Mihomo Traffic Cockpit (SVG speed chart + batch fastest-node switcher), URL X-Ray, Dev Proxy Sync, and read-only Tailscale status for DeepSeek Harness.",
   "license": "MIT",
   "author": "yangdw2024",
   "type": "module",
@@ -53,10 +53,10 @@
   },
   "engines": {
     "node": ">=20.0.0",
-    "dsh": ">=0.2.0-0 <0.3.0"
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0"
+    "@deepseek-ai/cordis": "^4.0.1 || ^4.1.0 || ^4.2.0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -72,11 +72,11 @@
     },
     "client": {
       "platform": "web",
-      "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-locale"
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer"
       ]
     }
   }

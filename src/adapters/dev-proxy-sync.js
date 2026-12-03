@@ -5,7 +5,7 @@ import {
   getPnpmExecutable,
   getSystemProxyInfo,
 } from '../platform.js';
-import { readTextSafe, runExecFile, writeFileAtomicWithBackup } from '../utils.js';
+import { readTextSafe, runExecFile, validateProxyUrl, writeFileAtomicWithBackup } from '../utils.js';
 import { detectActiveLocalProxy } from './xray.js';
 
 function getPipConfigPath() {
@@ -61,6 +61,9 @@ async function getPipProxy() {
 }
 
 async function updatePipProxy({ mode, proxyUrl }) {
+  if (mode !== 'clear') {
+    proxyUrl = validateProxyUrl(proxyUrl);
+  }
   const pipPath = getPipConfigPath();
   const current = (await readTextSafe(pipPath)) || '';
   let next;
@@ -129,12 +132,20 @@ export async function applyDevProxySync({
 } = {}) {
   const targetSet = new Set(Array.isArray(targets) && targets.length ? targets : ['git', 'npm']);
   let resolvedUrl = String(proxyUrl || '').trim();
-  if (mode === 'sync' && !resolvedUrl) {
-    const det = await detectActiveLocalProxy();
-    if (!det.primary) {
-      return { ok: false, error: 'No active local proxy detected; please specify proxyUrl explicitly.' };
+  if (mode === 'sync') {
+    if (!resolvedUrl) {
+      const det = await detectActiveLocalProxy();
+      if (!det.primary) {
+        return { ok: false, error: 'No active local proxy detected; please specify proxyUrl explicitly.' };
+      }
+      resolvedUrl = `http://${det.primary.host}:${det.primary.port}`;
+    } else {
+      try {
+        resolvedUrl = validateProxyUrl(resolvedUrl);
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
     }
-    resolvedUrl = `http://${det.primary.host}:${det.primary.port}`;
   }
 
   const npmExe = getNpmExecutable();

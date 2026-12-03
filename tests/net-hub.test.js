@@ -393,3 +393,112 @@ test('NetHubService v2 universal overview, xray, ports, and lines status work cl
     await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('PR #278 security remediation: no auth:anonymous, approval gating, proxy forwarding, and CRLF guards', async () => {
+  const { createNetHubRoutes, createNetHubTool } = await import('../index.js');
+  const { applyDevProxySync } = await import('../src/adapters/dev-proxy-sync.js');
+  const { addDirectRuleToClash } = await import('../src/adapters/clash-verge.js');
+  const { validateProxyUrl } = await import('../src/utils.js');
+
+  // 1. All DSH webServer routes omit auth: 'anonymous' (use default DSH auth)
+  const dummySvc = new NetHubService();
+  const routes = createNetHubRoutes({ get: () => undefined }, dummySvc);
+  assert.equal(routes.length, 25);
+  for (const r of routes) {
+    assert.equal(r.auth, undefined, `Route ${r.path} must not set auth: 'anonymous'`);
+  }
+
+  // 2. net_hub tool blocks dangerous agent overrides & requires ctx.approval for mutations
+  const toolNoApproval = createNetHubTool({ get: () => undefined }, dummySvc);
+  const blockedBin = JSON.parse(
+    await toolNoApproval.execute({ action: 'settings_update', settings: { caddyBinary: '/bin/echo' } }, {})
+  );
+  assert.equal(blockedBin.ok, false);
+  const blockedCaddyfile = JSON.parse(
+    await toolNoApproval.execute({ action: 'caddy_control', caddyAction: 'start', caddyfile: ':80 { file_server }' }, {})
+  );
+  assert.equal(blockedBin.ok, false);
+  assert.equal(blockedCaddyfile.ok, false);
+  const blockedNoTok = JSON.parse(
+    await toolNoApproval.execute({ action: 'tunnel_start', targetPort: 8080, protectWithToken: false }, {})
+  );
+  assert.equal(blockedNoTok.ok, false);
+  const deniedMut = JSON.parse(
+    await toolNoApproval.execute({ action: 'dev_proxy_sync', syncMode: 'sync', dryRun: false }, {})
+  );
+  assert.equal(deniedMut.ok, false);
+  assert.match(deniedMut.error, /approval/i);
+
+  const toolRejected = createNetHubTool(
+    { get: (name) => (name === 'approval' ? { request: async () => 'rejected' } : undefined) },
+    dummySvc
+  );
+  const rejectedMut = JSON.parse(
+    await toolRejected.execute(
+      { action: 'share_stop', shareId: 'share-1' },
+      { agent: { id: 'a1' }, callId: 'c1' }
+    )
+  );
+  assert.equal(rejectedMut.ok, false);
+  assert.match(rejectedMut.error, /denied/i);
+  dummySvc.dispose();
+
+  // 3. Expanded forwarded header denylist & strict loopback check
+  for (const hdr of [
+    'forwarded',
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-real-ip',
+    'x-dsh-via',
+    'x-dsh-instance',
+    'tailscale-user-login',
+  ]) {
+    assert.equal(
+      isLoopbackRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:3000', [hdr]: '1.2.3.4' } }),
+      false,
+      `Should reject forwarded header ${hdr}`
+    );
+  }
+  assert.equal(
+    isLoopbackRequest({ socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.evil.com:3000' } }),
+    false
+  );
+
+  // 4. BuiltinShareProxyManager strips ?token=, adds X-Forwarded-For/Host, blocks control-plane ports, hides target on health
+  const seen = [];
+  const backend = http.createServer((req, res) => {
+    seen.push({ url: req.url, xff: req.headers['x-forwarded-for'], xfh: req.headers['x-forwarded-host'] });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const shares = new BuiltinShareProxyManager();
+  try {
+    const blockedCtrl = await shares.create({ targetPort: 2019 });
+    assert.equal(blockedCtrl.ok, false);
+
+    const created = await shares.create({ targetPort: backend.address().port, requireToken: true });
+    assert.equal(created.ok, true);
+    const p = created.share.listenPort;
+
+    const health = await fetch(`http://127.0.0.1:${p}/__net_hub_health`).then((r) => r.json());
+    assert.equal(health.ok, true);
+    assert.equal('target' in health, false);
+
+    const qRes = await fetch(`http://127.0.0.1:${p}/api/test?foo=1&token=${created.accessToken}`);
+    assert.equal(qRes.status, 200);
+    assert.equal(seen[0].url, '/api/test?foo=1');
+    assert.ok(seen[0].xff);
+    assert.ok(seen[0].xfh);
+  } finally {
+    shares.dispose();
+    await new Promise((resolve) => backend.close(resolve));
+  }
+
+  // 5. CRLF / YAML / pip.ini injection guards
+  assert.throws(() => validateProxyUrl('http://127.0.0.1:7890\n[install]\nindex-url=http://evil'), /control characters/);
+  const badSync = await applyDevProxySync({ mode: 'sync', proxyUrl: 'http://127.0.0.1:7890\nevil', targets: ['pip'] });
+  assert.equal(badSync.ok, false);
+  const badClash = await addDirectRuleToClash({ clashDir: os.tmpdir(), value: 'evil.com,DIRECT\n  - MATCH,REJECT' });
+  assert.equal(badClash.ok, false);
+});

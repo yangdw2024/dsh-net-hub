@@ -64,7 +64,7 @@ export function generateCaddyfile({
   const cleanRoutes = Array.isArray(routes) ? routes : [];
 
   const lines = [
-    '# Managed by @local/dsh-net-hub',
+    '# Managed by dsh-net-hub',
     '{',
     `\tadmin ${safeAdmin}`,
     '}',

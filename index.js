@@ -71,48 +71,118 @@ export function createNetHubRoutes(ctx, service) {
 
   return [
     // Settings & Overview
-    { kind: 'exact', path: '/api/dsh-net-hub/overview', auth: 'anonymous', handler: wrap('GET', () => service.getOverview()) },
+    { kind: 'exact', path: '/api/dsh-net-hub/overview', handler: wrap('GET', () => service.getOverview()) },
     {
       kind: 'exact',
       path: '/api/dsh-net-hub/settings',
-      auth: 'anonymous',
       handler: wrap('ANY', (b, _q, m) => (m === 'POST' ? service.updateSettings(b) : service.getSettings())),
     },
 
     // Core universal routes (zero external dependencies)
-    { kind: 'exact', path: '/api/dsh-net-hub/xray', auth: 'anonymous', handler: wrap('POST', (b) => service.xray(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/ports', auth: 'anonymous', handler: wrap('GET', (_b, q) => service.scanPorts({ includeSystem: q.all === 'true' })) },
-    { kind: 'exact', path: '/api/dsh-net-hub/ports/kill', auth: 'anonymous', handler: wrap('POST', (b) => service.killPortProcess({ pid: b.pid, processName: b.processName })) },
-    { kind: 'exact', path: '/api/dsh-net-hub/lines', auth: 'anonymous', handler: wrap('GET', () => service.getLinesStatus()) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/create', auth: 'anonymous', handler: wrap('POST', (b) => service.createShare(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/stop', auth: 'anonymous', handler: wrap('POST', (b) => service.stopShare(b.id)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/test', auth: 'anonymous', handler: wrap('POST', (b) => service.testShare(b.id, b.path || '/')) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/inspect', auth: 'anonymous', handler: wrap('GET', (_b, q) => service.getShareRequestDetail(q.shareId, q.reqId)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/clear-logs', auth: 'anonymous', handler: wrap('POST', (b) => service.clearShareLogs(b.id)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/share/replay', auth: 'anonymous', handler: wrap('POST', (b) => service.replayShareRequest(b.shareId, b.reqId)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/tunnel/start', auth: 'anonymous', handler: wrap('POST', (b) => service.startTunnel(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/tunnel/stop', auth: 'anonymous', handler: wrap('POST', (b) => service.stopTunnel(b.id)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/ai/probe', auth: 'anonymous', handler: wrap('POST', (b) => service.probeAi(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/ai/benchmark', auth: 'anonymous', handler: wrap('POST', (b) => service.benchmarkAi(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/dev-proxy/sync', auth: 'anonymous', handler: wrap('POST', (b) => service.syncDevProxy(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/xray', handler: wrap('POST', (b) => service.xray(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/ports', handler: wrap('GET', (_b, q) => service.scanPorts({ includeSystem: q.all === 'true' })) },
+    { kind: 'exact', path: '/api/dsh-net-hub/ports/kill', handler: wrap('POST', (b) => service.killPortProcess({ pid: b.pid, processName: b.processName })) },
+    { kind: 'exact', path: '/api/dsh-net-hub/lines', handler: wrap('GET', () => service.getLinesStatus()) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/create', handler: wrap('POST', (b) => service.createShare(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/stop', handler: wrap('POST', (b) => service.stopShare(b.id)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/test', handler: wrap('POST', (b) => service.testShare(b.id, b.path || '/')) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/inspect', handler: wrap('GET', (_b, q) => service.getShareRequestDetail(q.shareId, q.reqId)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/clear-logs', handler: wrap('POST', (b) => service.clearShareLogs(b.id)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/share/replay', handler: wrap('POST', (b) => service.replayShareRequest(b.shareId, b.reqId)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/tunnel/start', handler: wrap('POST', (b) => service.startTunnel(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/tunnel/stop', handler: wrap('POST', (b) => service.stopTunnel(b.id)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/ai/probe', handler: wrap('POST', (b) => service.probeAi(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/ai/benchmark', handler: wrap('POST', (b) => service.benchmarkAi(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/dev-proxy/sync', handler: wrap('POST', (b) => service.syncDevProxy(b)) },
 
     // Ecosystem routes (auto-unlocked when installed)
-    { kind: 'exact', path: '/api/dsh-net-hub/mihomo/live', auth: 'anonymous', handler: wrap('GET', (_b, q) => service.getMihomoLive({ connectionFilter: q.q || '' })) },
-    { kind: 'exact', path: '/api/dsh-net-hub/mihomo/control', auth: 'anonymous', handler: wrap('POST', (b) => service.controlMihomo(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/diagnose', auth: 'anonymous', handler: wrap('POST', (b) => service.diagnose(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/clash/fix-campus', auth: 'anonymous', handler: wrap('POST', (b) => service.fixCampusClash(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/antigravity/lan', auth: 'anonymous', handler: wrap('POST', (b) => service.setAntigravityLan(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/caddy/preview', auth: 'anonymous', handler: wrap('POST', (b) => service.caddyPreview(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/caddy/control', auth: 'anonymous', handler: wrap('POST', (b) => service.caddyControl(b)) },
-    { kind: 'exact', path: '/api/dsh-net-hub/caddy/test-route', auth: 'anonymous', handler: wrap('POST', (b) => service.caddyTestRoute(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/mihomo/live', handler: wrap('GET', (_b, q) => service.getMihomoLive({ connectionFilter: q.q || '' })) },
+    { kind: 'exact', path: '/api/dsh-net-hub/mihomo/control', handler: wrap('POST', (b) => service.controlMihomo(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/diagnose', handler: wrap('POST', (b) => service.diagnose(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/clash/fix-campus', handler: wrap('POST', (b) => service.fixCampusClash(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/antigravity/lan', handler: wrap('POST', (b) => service.setAntigravityLan(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/caddy/preview', handler: wrap('POST', (b) => service.caddyPreview(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/caddy/control', handler: wrap('POST', (b) => service.caddyControl(b)) },
+    { kind: 'exact', path: '/api/dsh-net-hub/caddy/test-route', handler: wrap('POST', (b) => service.caddyTestRoute(b)) },
   ];
 }
 
-function createNetHubTool(service) {
+const MUTATING_NET_HUB_ACTIONS = new Set([
+  'settings_update',
+  'kill_port',
+  'share_create',
+  'share_stop',
+  'share_replay',
+  'tunnel_start',
+  'tunnel_stop',
+  'dev_proxy_sync',
+  'mihomo_control',
+  'fix_campus_clash',
+  'set_antigravity_lan',
+  'caddy_control',
+]);
+
+async function requireNetHubApproval(ctx, exec, action, args) {
+  if (!MUTATING_NET_HUB_ACTIONS.has(action)) return null;
+
+  // Preview-only dry-run calls on non-exposing config tools do not mutate state
+  if (
+    args?.dryRun === true &&
+    (action === 'dev_proxy_sync' ||
+      action === 'mihomo_control' ||
+      action === 'fix_campus_clash' ||
+      action === 'set_antigravity_lan')
+  ) {
+    return null;
+  }
+
+  let approval;
+  try {
+    approval = typeof ctx?.get === 'function' ? ctx.get('approval') : undefined;
+  } catch {
+    approval = undefined;
+  }
+
+  if (!approval || typeof approval.request !== 'function' || !exec?.agent) {
+    return {
+      ok: false,
+      error: `Action '${action}' requires user approval via ctx.approval (unavailable in this context). Use the Net Hub Web UI instead.`,
+    };
+  }
+
+  let sandboxNote = '';
+  try {
+    const sandboxPolicy = typeof ctx?.get === 'function' ? ctx.get('sandboxPolicy') : undefined;
+    const resolved = sandboxPolicy?.resolve?.({ session: exec.agent.session });
+    if (resolved?.mode === 'read-only') {
+      sandboxNote = ' [session sandbox is read-only]';
+    }
+  } catch {
+    // ignore optional sandboxPolicy lookup failure
+  }
+
+  const outcome = await approval.request({
+    agent: exec.agent,
+    toolName: 'net_hub',
+    callId: exec.callId,
+    reason: `Net Hub mutating/network action '${action}'${sandboxNote}`,
+    signal: exec.signal,
+  });
+
+  if (outcome !== 'allowed-once') {
+    return {
+      ok: false,
+      error: `Action '${action}' denied by user approval (outcome: ${String(outcome)}).`,
+    };
+  }
+  return null;
+}
+
+export function createNetHubTool(ctx, service) {
   return {
     name: 'net_hub',
     description:
-      'Cross-platform network X-Ray, port radar, multi-line local port sharing (built-in L7 reverse proxy, Cloudflare Quick Tunnel, Caddy v2, SSH), AI endpoint probe & streaming TTFT benchmark, dev-tool proxy sync (Git/npm/pnpm/pip), plus auto-discovered Mihomo/Clash live cockpit and Tailscale controls. Outputs are secret-redacted; writes create .bak backups.',
+      'Cross-platform network X-Ray, port radar, multi-line local port sharing (built-in L7 reverse proxy, Cloudflare Quick Tunnel, Caddy v2, SSH), AI endpoint probe & streaming TTFT benchmark, dev-tool proxy sync (Git/npm/pnpm/pip), plus auto-discovered Mihomo/Clash live cockpit and read-only Tailscale status. Outputs are secret-redacted; writes create .bak backups; mutating/exposure actions require user approval.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -230,9 +300,46 @@ function createNetHubTool(service) {
       schema: { type: 'string' },
       render: (_args, value) => [{ type: 'text', text: String(value ?? '') }],
     },
-    async execute(args) {
+    async execute(args, exec) {
+      const action = args?.action;
+
+      // Hard-blocked Agent escapes: arbitrary binary paths, raw Caddyfile, and unauthenticated public tunnels
+      if (
+        action === 'settings_update' &&
+        args?.settings &&
+        ('caddyBinary' in args.settings || 'cloudflaredBinary' in args.settings)
+      ) {
+        return JSON.stringify({
+          ok: false,
+          error: 'Modifying caddyBinary or cloudflaredBinary via Agent is disabled; configure binary paths in the Net Hub Web UI.',
+        });
+      }
+      if (action === 'caddy_control' && args?.caddyfile) {
+        return JSON.stringify({
+          ok: false,
+          error: 'Passing raw caddyfile via Agent is disabled; use structured routes or edit Caddyfile in the Net Hub Web UI.',
+        });
+      }
+      if (action === 'share_create' && args?.requireToken === false) {
+        return JSON.stringify({
+          ok: false,
+          error: 'Disabling token protection (requireToken=false) via Agent is disabled; configure this in the Net Hub Web UI.',
+        });
+      }
+      if (action === 'tunnel_start' && args?.protectWithToken === false) {
+        return JSON.stringify({
+          ok: false,
+          error: 'Disabling token protection (protectWithToken=false) on public tunnels via Agent is disabled.',
+        });
+      }
+
+      const approvalDenial = await requireNetHubApproval(ctx, exec, action, args);
+      if (approvalDenial) {
+        return JSON.stringify(approvalDenial, null, 2);
+      }
+
       let result;
-      switch (args?.action) {
+      switch (action) {
         case 'overview':
           result = await service.getOverview();
           break;
@@ -396,7 +503,7 @@ function mountPlugin(ctx, config) {
   });
 
   ctx.inject(['tools'], (tctx) => {
-    tctx.tools.register(createNetHubTool(service));
+    tctx.tools.register(createNetHubTool(ctx, service));
   });
 }
 

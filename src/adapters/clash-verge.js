@@ -7,6 +7,9 @@ function normalizeDomains(domains) {
   for (const raw of domains ?? []) {
     const cleaned = String(raw ?? '').trim().replace(/^\*\./, '').replace(/^\+\./, '').toLowerCase();
     if (!cleaned || seen.has(cleaned)) continue;
+    if (/[\r\n\0,:`#\s"\\]/.test(cleaned)) {
+      throw new Error(`Invalid domain entry: ${cleaned}`);
+    }
     seen.add(cleaned);
     list.push(cleaned);
   }
@@ -18,6 +21,10 @@ export function buildClashMergeYaml({
   campusDns = 'system',
   existingText = '',
 } = {}) {
+  const safeDns = String(campusDns ?? 'system').trim();
+  if (/[\r\n\0"\\]/.test(safeDns)) {
+    throw new Error('Invalid campusDns value');
+  }
   const cleanDomains = normalizeDomains(domains);
   const directDomains = normalizeDomains([...cleanDomains, 'ts.net']);
   const requiredRules = directDomains.map((d) => `  - DOMAIN-SUFFIX,${d},DIRECT`);
@@ -44,7 +51,7 @@ export function buildClashMergeYaml({
     }
   }
 
-  const dnsLines = cleanDomains.map((d) => `    "+.${d}": "${campusDns}"`);
+  const dnsLines = cleanDomains.map((d) => `    "+.${d}": "${safeDns}"`);
 
   return [
     'prepend-rules:',
@@ -196,7 +203,12 @@ export async function addDirectRuleToClash({
   dryRun = false,
 } = {}) {
   const cleanVal = String(value ?? '').trim().replace(/^\*\./, '').replace(/^\+\./, '');
-  if (!cleanVal) return { ok: false, error: 'Rule value is required' };
+  if (!cleanVal || /[\r\n\0,:`#]/.test(cleanVal)) {
+    return { ok: false, error: 'Invalid rule value: contains disallowed characters or control chars' };
+  }
+  if (campusDns && (/[\r\n\0"\\]/.test(String(campusDns)))) {
+    return { ok: false, error: 'Invalid campusDns: contains disallowed characters' };
+  }
   const allowedTypes = new Set(['DOMAIN-SUFFIX', 'DOMAIN', 'PROCESS-NAME', 'IP-CIDR']);
   const type = allowedTypes.has(ruleType) ? ruleType : 'DOMAIN-SUFFIX';
   if (!(await fileExists(clashDir))) {

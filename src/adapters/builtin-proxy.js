@@ -4,6 +4,26 @@ import { redactDeep, redactString } from '../redact.js';
 
 const MAX_CAPTURE_BYTES = 16 * 1024;
 const MAX_RING_ENTRIES = 80;
+const SENSITIVE_CONTROL_PORTS = new Set([2019, 9090, 9097]);
+
+function timingSafeTokenEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function stripTokenQueryParam(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl, 'http://127.0.0.1');
+    if (parsed.searchParams.has('token')) {
+      parsed.searchParams.delete('token');
+    }
+    return parsed.pathname + parsed.search;
+  } catch {
+    return rawUrl;
+  }
+}
 
 function isTextLikeContentType(ct) {
   const s = String(ct || '').toLowerCase();
@@ -188,6 +208,10 @@ export class BuiltinShareProxyManager {
     if (!Number.isInteger(tPort) || tPort < 1 || tPort > 65535) {
       return { ok: false, error: 'Valid targetPort (1-65535) is required' };
     }
+    const dshPort = Number(process.env.DSH_PORT || process.env.PORT || 0);
+    if (SENSITIVE_CONTROL_PORTS.has(tPort) || (dshPort > 0 && tPort === dshPort)) {
+      return { ok: false, error: `Refusing to proxy sensitive control-plane port ${tPort}` };
+    }
     const lPort = Number(listenPort || 0);
     if (!Number.isInteger(lPort) || lPort < 0 || lPort > 65535) {
       return { ok: false, error: 'Invalid listenPort' };
@@ -229,7 +253,7 @@ export class BuiltinShareProxyManager {
 
       if (rawUrl === '/__net_hub_health') {
         clientRes.writeHead(200, { 'content-type': 'application/json' });
-        clientRes.end(JSON.stringify({ ok: true, id: record.id, target: `${targetHost}:${tPort}` }));
+        clientRes.end(JSON.stringify({ ok: true, id: record.id }));
         return;
       }
 
@@ -238,7 +262,7 @@ export class BuiltinShareProxyManager {
         const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
         const queryTok = parsedUrl.searchParams.get('token');
         const headerTok = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-        if (headerTok !== record.token && queryTok !== record.token) {
+        if (!timingSafeTokenEqual(headerTok, record.token) && !timingSafeTokenEqual(queryTok, record.token)) {
           record.requestCount += 1;
           record.errorCount += 1;
           pushLog({
@@ -280,7 +304,14 @@ export class BuiltinShareProxyManager {
         }
       });
 
+      const upstreamPath = stripTokenQueryParam(rawUrl);
       const fwdHeaders = { ...clientReq.headers };
+      const origHost = String(clientReq.headers.host || '').trim();
+      const prevXff = String(clientReq.headers['x-forwarded-for'] || '').trim();
+      fwdHeaders['x-forwarded-for'] = prevXff ? `${prevXff}, ${clientIp || '127.0.0.1'}` : (clientIp || '127.0.0.1');
+      if (origHost) {
+        fwdHeaders['x-forwarded-host'] = origHost;
+      }
       fwdHeaders.host = `${targetHost}:${tPort}`;
       if (record.requireToken && fwdHeaders.authorization === `Bearer ${record.token}`) {
         delete fwdHeaders.authorization;
@@ -290,7 +321,7 @@ export class BuiltinShareProxyManager {
         {
           hostname: targetHost,
           port: tPort,
-          path: rawUrl,
+          path: upstreamPath,
           method,
           headers: fwdHeaders,
         },

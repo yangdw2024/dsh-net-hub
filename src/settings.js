@@ -33,7 +33,13 @@ function sanitizeSettingsPatch(patch) {
     'intranetProbeHost',
   ];
   for (const k of strKeys) {
-    if (typeof patch[k] === 'string') out[k] = patch[k].trim();
+    if (typeof patch[k] === 'string') {
+      const val = patch[k].trim();
+      if (/[\r\n\0]/.test(val)) {
+        throw new Error(`Invalid settings.${k}: control characters are not allowed`);
+      }
+      out[k] = val;
+    }
   }
   const numKeys = ['loomgatePort', 'antigravityPort', 'intranetProbePort'];
   for (const k of numKeys) {
@@ -47,7 +53,7 @@ function sanitizeSettingsPatch(patch) {
       ...new Set(
         patch.intranetDomains
           .map((d) => String(d ?? '').trim().replace(/^\*\./, '').replace(/^\+\./, '').toLowerCase())
-          .filter(Boolean)
+          .filter((d) => Boolean(d) && !/[\r\n\0]/.test(d))
       ),
     ];
   } else if (typeof patch.intranetDomains === 'string') {
@@ -56,7 +62,7 @@ function sanitizeSettingsPatch(patch) {
         patch.intranetDomains
           .split(/[\s,;]+/)
           .map((d) => d.trim().replace(/^\*\./, '').replace(/^\+\./, '').toLowerCase())
-          .filter(Boolean)
+          .filter((d) => Boolean(d) && !/[\r\n\0]/.test(d))
       ),
     ];
   }

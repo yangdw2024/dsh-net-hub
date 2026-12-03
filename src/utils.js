@@ -213,24 +213,40 @@ export function probeViaHttpProxy(proxyHost, proxyPort, targetHost, targetPort, 
   });
 }
 
+const STRICT_IPV4_LOOPBACK_RE =
+  /^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+const PROXY_FORWARD_HEADERS = [
+  'forwarded',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-real-ip',
+  'cf-connecting-ip',
+  'true-client-ip',
+  'x-dsh-via',
+  'x-dsh-instance',
+  'tailscale-user-login',
+];
+
 export function isLoopbackAddress(addr) {
   if (typeof addr !== 'string' || !addr) return false;
   const cleaned = addr.replace(/^::ffff:/i, '').toLowerCase();
-  return cleaned === '127.0.0.1' || cleaned === '::1' || cleaned.startsWith('127.');
+  return cleaned === '::1' || STRICT_IPV4_LOOPBACK_RE.test(cleaned);
 }
 
 export function isLoopbackHostname(hostname) {
   if (typeof hostname !== 'string' || !hostname) return false;
   const clean = hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return clean === 'localhost' || clean === '::1' || clean === '127.0.0.1' || clean.startsWith('127.');
+  return clean === 'localhost' || clean === '::1' || STRICT_IPV4_LOOPBACK_RE.test(clean);
 }
 
 export function isLoopbackRequest(req) {
   const remoteAddress = req?.socket?.remoteAddress;
   if (!isLoopbackAddress(remoteAddress)) return false;
   const headers = req?.headers ?? {};
-  if (headers['x-forwarded-for'] !== undefined || headers['cf-connecting-ip'] !== undefined) {
-    return false;
+  for (const h of PROXY_FORWARD_HEADERS) {
+    if (headers[h] !== undefined) return false;
   }
   const host = headers.host;
   if (typeof host !== 'string') return false;
@@ -249,6 +265,31 @@ export function isLoopbackRequest(req) {
   } catch {
     return false;
   }
+}
+
+export function assertNoControlChars(value, fieldName = 'value') {
+  const s = String(value ?? '');
+  if (/[\r\n\0]/.test(s)) {
+    throw new Error(`Invalid ${fieldName}: control characters (CR/LF/NUL) are not allowed`);
+  }
+  return s;
+}
+
+export function validateProxyUrl(rawUrl) {
+  const s = assertNoControlChars(rawUrl, 'proxyUrl').trim();
+  if (!s || /\s/.test(s)) {
+    throw new Error('Invalid proxyUrl: empty or contains whitespace');
+  }
+  let parsed;
+  try {
+    parsed = new URL(s);
+  } catch {
+    throw new Error(`Invalid proxyUrl: ${s}`);
+  }
+  if (!['http:', 'https:', 'socks5:', 'socks5h:'].includes(parsed.protocol)) {
+    throw new Error(`Unsupported proxyUrl scheme: ${parsed.protocol}`);
+  }
+  return s;
 }
 
 export async function readRequestJsonBody(req, maxBytes = 128 * 1024) {

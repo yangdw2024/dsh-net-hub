@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Net hub",
-    "description": "Zero-dependency network & AI gateway studio (sidebar Net hub panel + net_hub agent tool): universal URL/API X-Ray probe (multi-DNS comparison, Direct vs Proxy race, TLS inspection), Git/npm dev-tool proxy sync, live local port radar with built-in reverse-proxy sharer (SSE streaming, optional Bearer token, live request logs), and AI endpoint lab. Automatically unlocks live controls for Clash/Mihomo (live traffic, node switcher, connection tracker), Tailscale, Caddy, v2rayN, LoomGate, Antigravity, and CC Switch when installed. Secret-redacted and loopback-fenced.",
+    "description": "Zero-dependency network & AI gateway studio (sidebar Net hub panel + net_hub agent tool): universal URL/API X-Ray probe (multi-DNS comparison, Direct vs Proxy race, TLS inspection), Git/npm/pnpm/pip dev-tool proxy sync, live local port radar with built-in reverse-proxy sharer (SSE streaming, Bearer token guard, live request logs), and AI endpoint lab. Automatically discovers Clash/Mihomo (live traffic, node switcher, connection tracker), read-only Tailscale status, Caddy, v2rayN, LoomGate, Antigravity, and CC Switch when installed. Secret-redacted, approval-gated, and loopback/session fenced.",
     "detail": "docs/DETAIL.md"
   }
 }
