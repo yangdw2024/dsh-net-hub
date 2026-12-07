@@ -7,6 +7,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-net-hub?color=2563eb)](https://www.npmjs.com/package/dsh-net-hub)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-64748b.svg)](#cross-platform-support)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24932682.svg)](https://doi.org/10.5281/zenodo.24932682)
 
 **English** | [简体中文](README.zh.md)
 
