@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software in your research, please cite it as below."
+type: software
+title: "dsh-net-hub"
+version: "3.0.1"
+date-released: "2026-12-07"
+license: "MIT"
+repository-code: "https://github.com/yangdw2024/dsh-net-hub"
+url: "https://github.com/yangdw2024/dsh-net-hub"
+authors:
+  - family-names: "Yang"
+    given-names: "dw"
+    orcid: "https://orcid.org/0009-0006-6247-4924"
+abstract: "Cross-platform network X-Ray, live port radar, multi-line local port sharer, AI TTFT lab, dev-tool proxy sync, and live Mihomo/Clash cockpit for DeepSeek Harness."
+keywords:
+  - "caddy"
+  - "cloudflared"
+  - "cordis-plugin"
+  - "deepseek-harness"
+  - "dsh-plugin"
+  - "mihomo"
+  - "tailscale"
