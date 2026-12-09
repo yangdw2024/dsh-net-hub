@@ -257,9 +257,17 @@ export class BuiltinShareProxyManager {
         return;
       }
 
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
+      } catch {
+        clientRes.writeHead(400, { 'content-type': 'application/json' });
+        clientRes.end(JSON.stringify({ ok: false, error: 'Malformed request URL' }));
+        return;
+      }
+
       if (record.requireToken && record.token) {
         const auth = String(clientReq.headers.authorization || '');
-        const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
         const queryTok = parsedUrl.searchParams.get('token');
         const headerTok = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
         if (!timingSafeTokenEqual(headerTok, record.token) && !timingSafeTokenEqual(queryTok, record.token)) {

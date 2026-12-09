@@ -502,3 +502,57 @@ test('PR #278 security remediation: no auth:anonymous, approval gating, proxy fo
   const badClash = await addDirectRuleToClash({ clashDir: os.tmpdir(), value: 'evil.com,DIRECT\n  - MATCH,REJECT' });
   assert.equal(badClash.ok, false);
 });
+
+test('v3.0.2 security regressions: malformed proxy URL 400 (no crash), CRLF probe guard, snippet escaping, Chinese settings path', async () => {
+  const net = await import('node:net');
+  const { probeViaHttpsProxy } = await import('../src/adapters/xray.js');
+  const { probeRawHttpHead, probeViaHttpProxy } = await import('../src/utils.js');
+
+  // 1. Raw TCP malformed request-target GET http://[ HTTP/1.1 on BuiltinShareProxyManager returns 400 without crashing
+  const backend = http.createServer((_req, res) => { res.writeHead(200); res.end('ok'); });
+  await new Promise((r) => backend.listen(0, '127.0.0.1', r));
+  const shares = new BuiltinShareProxyManager();
+  try {
+    const created = await shares.create({ targetPort: backend.address().port, requireToken: true });
+    const p = created.share.listenPort;
+    const rawResp = await new Promise((resolve, reject) => {
+      const s = net.default.createConnection({ host: '127.0.0.1', port: p }, () => {
+        s.write('GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n');
+      });
+      let buf = '';
+      s.on('data', (c) => { buf += c.toString('utf8'); });
+      s.on('end', () => resolve(buf));
+      s.on('error', reject);
+    });
+    assert.match(rawResp, /HTTP\/1\.1 400/);
+  } finally {
+    shares.dispose();
+    await new Promise((r) => backend.close(r));
+  }
+
+  // 2. CRLF injection rejected in raw HTTP / proxy probes
+  const crlf1 = await probeViaHttpsProxy('127.0.0.1', 7897, 'example.com\r\nX-Injected: 1', 443);
+  assert.equal(crlf1.ok, false);
+  assert.match(crlf1.error, /control characters/);
+  const crlf2 = await probeViaHttpProxy('127.0.0.1', 7897, 'example.com\r\nEvil: 1', 80);
+  assert.equal(crlf2.ok, false);
+  const crlf3 = await probeRawHttpHead('127.0.0.1', 80, 'example.com\r\nEvil: 1');
+  assert.equal(crlf3.ok, false);
+
+  // 3. buildClientSnippets strips quotes, backticks, $, and newlines from untrusted model IDs
+  const snips = buildClientSnippets('http://127.0.0.1:8000"$(whoami)', 'deepseek-r1"\nexec="evil`$PATH`');
+  assert.ok(!snips.codexToml.includes('exec='));
+  assert.ok(!snips.codexToml.includes('`'));
+  assert.ok(!snips.openaiEnv.includes('$('));
+
+  // 4. Chinese + space sandbox settings path persistence
+  const tmpDir = path.join(os.tmpdir(), `nh-测试 数据 (QA)-${process.pid}-${Date.now()}`);
+  const store = new SettingsStore(path.join(tmpDir, 'settings.json'));
+  try {
+    const upd = await store.update({ loomgatePort: 8877 });
+    assert.equal(upd.ok, true);
+    assert.equal(upd.settings.loomgatePort, 8877);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

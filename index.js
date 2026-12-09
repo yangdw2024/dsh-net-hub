@@ -62,7 +62,8 @@ export function createNetHubRoutes(ctx, service) {
       const data = await fn(body, query, req.method);
       writeJsonResponse(res, 200, data);
     } catch (err) {
-      writeJsonResponse(res, 400, {
+      const code = String(err?.message || '').includes('exceeds limit') ? 413 : 400;
+      writeJsonResponse(res, code, {
         ok: false,
         error: err instanceof Error ? err.message : String(err),
       });

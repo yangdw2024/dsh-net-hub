@@ -10,7 +10,9 @@ const LOCAL_AI_CANDIDATES = [
 ];
 
 export function buildClientSnippets(baseUrl, model = '<MODEL_ID>') {
-  const clean = String(baseUrl || '').trim().replace(/\/+$/, '');
+  const sanitizeSnippetVal = (v) => String(v || '').split(/[\r\n\0]/)[0].replace(/["`$\\]/g, '');
+  const clean = sanitizeSnippetVal(baseUrl).trim().replace(/\/+$/, '');
+  model = sanitizeSnippetVal(model) || '<MODEL_ID>';
   const openaiBase = clean.endsWith('/v1') ? clean : `${clean}/v1`;
   const rootBase = clean.replace(/\/v1$/, '');
   return {

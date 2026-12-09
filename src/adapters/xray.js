@@ -3,12 +3,18 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { getPhysicalDnsServers } from '../platform.js';
 import {
+  assertNoControlChars,
   probeRawHttpHead,
   probeTcp,
   probeViaHttpProxy,
 } from '../utils.js';
 
-function probeViaHttpsProxy(proxyHost, proxyPort, targetHost, targetPort, timeoutMs = 5000) {
+export function probeViaHttpsProxy(proxyHost, proxyPort, targetHost, targetPort, timeoutMs = 5000, verifyTls = true) {
+  try {
+    assertNoControlChars(targetHost, 'targetHost');
+  } catch (err) {
+    return Promise.resolve({ ok: false, latencyMs: 0, statusLine: null, error: err.message });
+  }
   return new Promise((resolve) => {
     const started = Date.now();
     const socket = net.createConnection({ host: proxyHost, port: proxyPort });
@@ -35,7 +41,7 @@ function probeViaHttpsProxy(proxyHost, proxyPort, targetHost, targetPort, timeou
         return;
       }
       const tlsSock = tls.connect(
-        { socket, servername: targetHost, rejectUnauthorized: false },
+        { socket, servername: targetHost, rejectUnauthorized: verifyTls !== false },
         () => {
           const proto = tlsSock.getProtocol?.() || 'TLS';
           tlsSock.end();

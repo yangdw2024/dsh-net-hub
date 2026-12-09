@@ -120,6 +120,7 @@ export function probeTcp(host, port, timeoutMs = 2000) {
 }
 
 export function probeRawHttpHead(host, port, hostHeader, timeoutMs = 4000) {
+  try { assertNoControlChars(host, 'host'); if (hostHeader) assertNoControlChars(hostHeader, 'hostHeader'); } catch (err) { return Promise.resolve({ ok: false, latencyMs: 0, statusLine: null, error: err.message }); }
   return new Promise((resolve) => {
     const started = Date.now();
     const socket = net.createConnection({ host, port });
@@ -158,6 +159,7 @@ export function probeRawHttpHead(host, port, hostHeader, timeoutMs = 4000) {
 }
 
 export function probeViaHttpProxy(proxyHost, proxyPort, targetHost, targetPort, timeoutMs = 4500) {
+  try { assertNoControlChars(targetHost, 'targetHost'); } catch (err) { return Promise.resolve({ ok: false, latencyMs: 0, statusLine: null, error: err.message }); }
   return new Promise((resolve) => {
     const started = Date.now();
     const socket = net.createConnection({ host: proxyHost, port: proxyPort });
@@ -296,16 +298,21 @@ export async function readRequestJsonBody(req, maxBytes = 128 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
+    let tooLarge = false;
     req.on('data', (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
-        reject(new Error('Request body exceeds limit'));
-        req.destroy();
+        tooLarge = true;
+        if (total > 4 * 1024 * 1024) {
+          req.destroy();
+          reject(new Error('Request body exceeds limit'));
+        }
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (tooLarge) return reject(new Error('Request body exceeds limit'));
       const raw = Buffer.concat(chunks).toString('utf8').trim();
       if (!raw) return resolve({});
       try {
@@ -319,6 +326,7 @@ export async function readRequestJsonBody(req, maxBytes = 128 * 1024) {
 }
 
 export function writeJsonResponse(res, statusCode, payload) {
+  if (res.writableEnded || res.destroyed) return;
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
     'content-type': 'application/json; charset=utf-8',
